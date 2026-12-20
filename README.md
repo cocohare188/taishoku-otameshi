@@ -6,3 +6,8 @@
 公開URL: https://cocohare188.github.io/taishoku-otameshi/
 
 テスト: `node --test tests/demo.test.js`
+
+## game/
+
+退職シミュレーター（ゲーム）。公開URL: https://cocohare188.github.io/taishoku-otameshi/game/
+元ファイルはClaudeプロジェクト「退職ゲーム」で管理（単一HTML＋male.webp・female.webp）。お試し版本体とは別ページで、Googleフォントを読み込む。
