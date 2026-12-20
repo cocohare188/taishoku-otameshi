@@ -37,6 +37,8 @@ h2:focus, #main:focus { outline:none; }
 details { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:8px 0; margin:18px 0; }
 summary { color:var(--accent); padding:10px 2px; font-weight:600; cursor:pointer; min-height:44px; }
 .notice { background:var(--soft); padding:16px; border-radius:10px; }
+.note-link { display:flex; align-items:center; justify-content:center; min-height:48px; margin-top:12px; padding:11px 20px; border-radius:10px; background:var(--accent); color:var(--accent-text); font-weight:600; text-decoration:none; }
+.note-link:hover { filter:brightness(.94); }
 .error { color:#a32620; font-weight:600; }
 .badge { display:inline-block; border-radius:7px; padding:5px 12px; font-size:1rem; font-weight:600; }
 .likely { background:var(--green); color:var(--green-ink); }

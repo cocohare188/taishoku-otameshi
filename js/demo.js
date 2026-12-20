@@ -23,6 +23,7 @@
     const pension = engine.nenkinMonths({...input,targetYear:year});
     return {year,socialPaid,tax,pension,total:tax.total+pension.total};
   }
+  const NOTE_URL = 'https://note.com/joyous_swan6/n/nfdc0e429a059';
   const money = value => value.toLocaleString('ja-JP') + '円';
   function mount(root) {
     if (!root) return;
@@ -112,7 +113,8 @@
       const notes=el('div',null,'demo-notes'); notes.append(el('p','ひとり暮らし・扶養なし・会社員だった人として計算しています。'),el('p','給与から引かれた社会保険料は給与の15%で見積もり、退職後その年の国民年金を加えています。月末に退職し、しばらく再就職しない前提です。','hint'),el('p','年齢は退職から12か月ごとに1歳加えて計算します。誕生月によって年金の対象月数は変わります。住民税は東京23区などの非課税基準と、収録済みの給与所得控除での概算です。','hint'));
       const guide=el('section',null,'panel demo-guide'); guide.append(el('h2','翌年の負担には、まだ健康保険料が入っていません'),el('p','健康保険は、選び方で金額が変わります。完全版では、お住まいの地域や家族の状況まで入れて、どれがいちばん安いかを比べられます。'));
       const list=el('ul',null,'demo-checks'); for(const text of ['健康保険3つの比べっこ','月ごとの支払いカレンダー','退職金の税金と、引かれるタイミング','家族（配偶者・子ども）や会社都合退職の軽減も反映','窓口でそのまま使える質問文のコピー']) list.append(el('li','✓ '+text));
-      guide.append(list,el('p','完全版は、この記事の続き（有料部分）で使えます。','notice'));
+      const link=el('a','noteの記事で完全版を使う ↗','note-link'); link.href=NOTE_URL; link.target='_blank'; link.rel='noopener';
+      guide.append(list,el('p','完全版は、この記事の続き（有料部分）で使えます。','notice'),link,el('p','記事「退職後のリスクを最小限に抑える退職方法」（note）が開きます。','hint'));
       root.append(tax,pension,subtotal,notes,locked('健康保険の比べっこ','health','国民健康保険・任意継続・家族の扶養。どれがいちばん安いかを比べます。','health'),locked('退職金の税金','other','退職金から引かれる税金と、いつ引かれるか','tax'),locked('いつ払う？カレンダー','other','1〜12月、いつ・いくら払うかを月ごとに','calendar'),guide,button('もう一度入力する',()=>{step=0;renderQuestion();},'secondary demo-restart'));
       focusTitle();
     }
