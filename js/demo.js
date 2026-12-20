@@ -104,9 +104,10 @@
       const head=el('thead'), header=el('tr'); for(const label of ['払う月','金額']) {const th=el('th',label);th.scope='col';header.append(th);} head.append(header);table.append(head);
       const body=el('tbody'); result.tax.installments.forEach((amount,i)=>{const row=el('tr'),month=el('th',(i===3?result.year+1:result.year)+'年'+[6,8,10,1][i]+'月');month.scope='row';row.append(month,el('td',money(amount)));body.append(row);}); table.append(body);
       tax.append(table,el('p','住民税は、前の年の収入で決まります。収入が減ったあとに、働いていたころの収入をもとにした請求が届きます。'),el('p','退職後に払う健康保険料の控除は入れていません（完全版で反映します）。','hint'));
-      const pension=card('🪙 国民年金','pension'); pension.append(el('p',result.year+'年の国民年金'),el('p',money(result.pension.total),'amount headline-total'),el('p','月'+money(result.pension.monthly)+' × '+result.pension.months+'か月'));
+      const pension=card('🪙 国民年金','pension'); pension.append(el('p',result.year+'年の国民年金'),el('p',money(result.pension.total),'amount headline-total'));
+      for(const band of result.pension.bands) pension.append(el('p',band.fiscalYear+'年度'+(band.estimated?'（推計）':'')+'：月'+money(band.monthly)+' × '+band.months+'か月'));
       if(input.age>=60) pension.append(el('p','60歳以上なので国民年金はかかりません'));
-      pension.append(el('p','2026年度の月額で計算しています。実際の年度の金額は年金事務所で確認してください。','hint'));
+      if(result.pension.bands.some(band=>band.estimated)) pension.append(el('p','保険料が公表されていない年度は、直近の公表額を使った推計です。実際の保険料は年金事務所で確認してください。','hint'));
       const subtotal=el('section',null,'panel'); subtotal.append(el('h2','ここまでの小計'),el('p','住民税と国民年金だけで、翌年は約'+money(result.total),'headline-total'),el('p','住民税は翌年6月からの1年分（翌々年1月分を含む）、年金は翌年1〜12月分の合計です。翌年中に実際に払う総額とは異なります。','hint'));
       const notes=el('div',null,'demo-notes'); notes.append(el('p','ひとり暮らし・扶養なし・会社員だった人として計算しています。'),el('p','給与から引かれた社会保険料は給与の15%で見積もり、退職後その年の国民年金を加えています。月末に退職し、しばらく再就職しない前提です。','hint'),el('p','年齢は退職から12か月ごとに1歳加えて計算します。誕生月によって年金の対象月数は変わります。住民税は東京23区などの非課税基準と、収録済みの給与所得控除での概算です。','hint'));
       const guide=el('section',null,'panel demo-guide'); guide.append(el('h2','翌年の負担には、まだ健康保険料が入っていません'),el('p','健康保険は、選び方で金額が変わります。完全版では、お住まいの地域や家族の状況まで入れて、どれがいちばん安いかを比べられます。'));
