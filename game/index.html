@@ -13,7 +13,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="628">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="claude:search" content="主人公(男性か女性)と職業を一覧表から選んで年齢・勤続・月給・貯金を登録し、退職予定日や上司に伝える日、各手続きの日、入社日を自分で決めて、退職前の伝え方や有給消化から退職後の手続き、再就職までを日付つきで選択肢で進める日本語のテキストアドベンチャーゲームの試作版。なぜ辞めるかを選び、健康保険の切り替えやハローワークでの手続き、再就職の方法を決めていくと、貯金と心の余裕のゲージが動き、最後に失業給付と再就職手当の受給総額の概算が表示される。夕暮れのオレンジを基調にした画面。">
+<meta name="claude:search" content="主人公(男性か女性)と職業を一覧表から選んで年齢・勤続・月給・貯金・有給休暇の残り日数を登録し、退職予定日や上司に伝える日、各手続きの日、入社日を自分で決めて、退職前の伝え方や有給消化から退職後の手続き、再就職までを日付つきで選択肢で進める日本語のテキストアドベンチャーゲームの試作版。なぜ辞めるかを選び、健康保険の切り替えやハローワークでの手続き、再就職の方法を決めていくと、貯金と心の余裕のゲージが動き、最後に失業給付と再就職手当の受給総額の概算が表示される。夕暮れのオレンジを基調にした画面。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -165,7 +165,7 @@ const GAME_URL='https://cocohare188.github.io/taishoku-otameshi/game/';
 const NOTE_URL='https://note.com/joyous_swan6/n/nfdc0e429a059',TRY_URL='https://cocohare188.github.io/taishoku-otameshi/';
 const CHAP=[[/伝え|揉め/,'退職の意思を伝える'],[/有給|欠勤/,'辞めると伝える前にやるべきこと'],[/受給期間/,'失業手当(受給期間の延長)'],[/任意継続|国保|国民年金|保険/,'退職の翌年のすでに決まっている支出'],[/離職票|ハローワーク|手当|不正|家賃|制度|給付金|講座/,'退職後、どんな手当をいくら受け取れる?']];
 const chap=m=>{const c=CHAP.find(([r])=>r.test(m));return c?`<span class="kiji">→ 記事「${c[1]}」で解説</span>`:''};
-const SOCIAL=40000,PAID=15; // 推測値:国保・国民年金など/月
+const SOCIAL=40000,PAID=()=>{const v=J().paid;return v==null?15:v}; // 推測値:国保・国民年金など/月
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const P=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -217,13 +217,13 @@ const SC={
    <div class="reg">
     <div class="namerow"><label class="date">職業名<input type="text" class="pf" id="pf_name" value="${esc(p.name)}" maxlength="20"></label><button class="listbtn" id="openlist" aria-expanded="${!!S.listOpen}">${S.listOpen?'一覧を閉じる':'一覧から選ぶ'}</button></div>
     ${S.listOpen?`<div class="joblist">${JOBS.map((j,i)=>`<button class="jb ${S.job===i?'on':''}" data-job="${i}">${j.name}</button>`).join('')}<button class="jb ${S.job===-1?'on':''}" data-job="-1">その他(自由入力)</button></div>`:''}
-    ${num('pf_age','年齢',p.age,'歳',18,64)}${num('pf_years','勤続年数',p.years,'年',0,50)}${num('pf_pay','月給(額面)',Math.round(p.pay/10000),'万円',10,200)}${num('pf_save','いまの貯金',Math.round(p.save/10000),'万円',0,99999)}
+    ${num('pf_age','年齢',p.age,'歳',18,64)}${num('pf_years','勤続年数',p.years,'年',0,50)}${num('pf_pay','月給(額面)',Math.round(p.pay/10000),'万円',10,200)}${num('pf_save','いまの貯金',Math.round(p.save/10000),'万円',0,99999)}${num('pf_paid','有給休暇の残り',p.paid==null?15:p.paid,'日',0,99)}
    </div>
    <p class="hint" id="pf_r"></p>
    <p class="sec">3. 退職予定日</p>
    <label class="date">退職予定日<input type="hidden" class="dpick" id="retire" value="${S.retire}" min="${iso(new Date(new Date().getFullYear()-1,0,1))}" max="${iso(new Date(new Date().getFullYear()+3,11,31))}"></label>
    <p class="hint">月末の日付にするか、月の途中にするかで、保険料や住民税の扱いが変わります。</p>`},
-  ch:()=>[{t:'この内容で登録して始める',go(){readProf();const v=document.getElementById('retire').value;S.retire=v||defDate();S.bonus=0;S.save=J().save;S.day=-90;S.scene='reason';S.fb=`登録完了。${J().age}歳、${J().name}、勤続${J().years}年、月給${man(J().pay)}、貯金${man(J().save)}。ここから先は、あなたの選択と、ときどき起きる出来事で展開が変わります。`}}]},
+  ch:()=>[{t:'この内容で登録して始める',go(){readProf();const v=document.getElementById('retire').value;S.retire=v||defDate();S.bonus=0;S.save=J().save;S.day=-90;S.scene='reason';S.fb=`登録完了。${J().age}歳、${J().name}、勤続${J().years}年、月給${man(J().pay)}、貯金${man(J().save)}、有給の残り${PAID()}日。ここから先は、あなたの選択と、ときどき起きる出来事で展開が変わります。`}}]},
  reason:{step:'第1章 退職まで',title:()=>'いちばんの理由は?',
   body:()=>`<p>退職予定日は<strong>${fd(0)}</strong>。夜、天井を見ながら考える。辞めたい理由はいくつもあるけれど、決め手になったのは…</p>`,
   ch:()=>[
@@ -242,20 +242,20 @@ const SC={
    {t:'この日に退職代行を使う',s:'費用2.5万円(推測)',go(){const n=rd('tellday',-30,-180,-1);S.tellDay=n;S.save-=25000;add('mind',10);S.fb='気持ちは楽になるが、離職票などの書類のやりとりは自分で確認が必要。'}}]
   .map(c=>({...c,go(){c.go();S.day=S.tellDay;ev(S.tellDay,J().civil?'職場に退職を伝える':'会社に退職を伝える');S.scene='leave'}}))},
  leave:{step:'第1章 退職まで',title:()=>'最終出社日はいつにする?',
-  body:()=>{const def=iso(at(Math.max(S.tellDay+1,-21)));
-   return `<p>${fd(S.day)}、退職の話が通った。残っている有給休暇は${PAID}日(推測)。最終出社日の翌日から退職日の${fd(0)}までを有給休暇にできる。</p>
+  body:()=>{let dn=0;while(dn>S.tellDay+1&&wdays(dn)<PAID())dn--;const def=iso(at(dn));
+   return `<p>${fd(S.day)}、退職の話が通った。残っている有給休暇は${PAID()}日。最終出社日の翌日から退職日の${fd(0)}までを有給休暇にできる。</p>
    <label class="date">最終出社日<input type="hidden" class="dpick" id="lastwork" value="${S.lwPick||def}" min="${iso(at(S.tellDay))}" max="${S.retire}"></label>
    <p class="hint" id="lwinfo"></p>`},
   ch:()=>[{t:'この日を最終出社日にする',go(){
    const v=document.getElementById('lastwork').value;S.lwPick=v;
    let n=v?dd2(v,S.retire):0;n=Math.min(0,Math.max(S.tellDay,n));
-   const wd=wdays(n);S.lastWork=n;S.leave=Math.min(wd,PAID);
-   if(wd===0){add('mind',-10);S.mistakes.push(`有給${PAID}日を使わずに退職(給料にして約${man(J().pay/21*PAID)}分の休み)`);S.fb='最後まで働いた。有給は退職すると消えてしまう。買い取りは会社しだいで、義務ではない。'}
-   else if(wd<=PAID){add('mind',wd>=10?15:wd>=5?8:3);const rest=PAID-wd;
+   const wd=wdays(n);S.lastWork=n;S.leave=Math.min(wd,PAID());
+   if(wd===0){add('mind',-10);if(PAID()>0)S.mistakes.push(`有給${PAID()}日を使わずに退職(給料にして約${man(J().pay/21*PAID())}分の休み)`);S.fb='最後まで働いた。有給は退職すると消えてしまう。買い取りは会社しだいで、義務ではない。'}
+   else if(wd<=PAID()){add('mind',wd>=10?15:wd>=5?8:3);const rest=PAID()-wd;
     if(rest>=5)S.mistakes.push(`有給を${rest}日残したまま退職`);
     S.fb=`退職日までの平日${wd}日を有給で休む。消化中も給料は出るので、休みながら転職活動や手続きの準備ができる。${rest?`残り${rest}日の有給は退職とともに消える。`:'有給をぴったり使い切った。'}`}
-   else{const ab=wd-PAID,cut=Math.round(J().pay/21*ab);S.save-=cut;add('mind',15);S.mistakes.push(`有給が${ab}日足りず欠勤扱いに(給料が約${man(cut)}減った)`);
-    S.fb=`退職日までの平日は${wd}日。有給${PAID}日では${ab}日足りず、その分は欠勤扱いで給料が約${man(cut)}減った(推測)。`}
+   else{const ab=wd-PAID(),cut=Math.round(J().pay/21*ab);S.save-=cut;add('mind',15);S.mistakes.push(`有給が${ab}日足りず欠勤扱いに(給料が約${man(cut)}減った)`);
+    S.fb=`退職日までの平日は${wd}日。有給${PAID()}日では${ab}日足りず、その分は欠勤扱いで給料が約${man(cut)}減った(推測)。`}
   }}].map(c=>({...c,go(){c.go();S.scene='prep'}}))},
  prep:{step:'第1章 退職まで',title:()=>'在職中にやっておくことは?',
   body:()=>`<p>まだ給料が出ているうちに、準備できることがある。</p>
@@ -461,7 +461,7 @@ function dpick(e){
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clampN=(id,min,max,def)=>{const e=document.getElementById(id);const v=e?Math.round(+e.value):NaN;return isNaN(v)?def:Math.max(min,Math.min(max,v))};
 function readProf(){const p=J(),nm=document.getElementById('pf_name');
- S.prof={...p,name:(nm&&nm.value.replace(/[<>&"'`]/g,'').trim()?nm.value.replace(/[<>&"'`]/g,'').trim().slice(0,20):p.name),age:clampN('pf_age',18,64,p.age),years:clampN('pf_years',0,50,p.years),pay:clampN('pf_pay',10,200,p.pay/10000)*10000,save:clampN('pf_save',0,99999,p.save/10000)*10000,
+ S.prof={...p,name:(nm&&nm.value.replace(/[<>&"'`]/g,'').trim()?nm.value.replace(/[<>&"'`]/g,'').trim().slice(0,20):p.name),age:clampN('pf_age',18,64,p.age),years:clampN('pf_years',0,50,p.years),pay:clampN('pf_pay',10,200,p.pay/10000)*10000,save:clampN('pf_save',0,99999,p.save/10000)*10000,paid:clampN('pf_paid',0,99,p.paid==null?15:p.paid),
   civil:!!(JOBS[S.job]&&JOBS[S.job].civil&&nm&&nm.value.trim()===JOBS[S.job].name),desc:S.job>=0&&JOBS[S.job]&&(nm&&nm.value.trim()===JOBS[S.job].name)?JOBS[S.job].desc:'毎日の仕事に、少しずつ限界を感じてきた。'}}
 const readBonus=()=>{const e=document.getElementById('bonus');const v=e?Math.max(0,Math.min(9999,Math.round(+e.value||0))):Math.round((S.bonus||0)/10000);return v*10000};
 const bonusCalc=(amt,yrs)=>{const ded=yrs<=20?Math.max(800000,400000*yrs):8000000+700000*(yrs-20);
@@ -540,7 +540,7 @@ function resultHTML(){
  ${ctaHTML()}
  <div class="memo"><b>計算の前提(推測を含みます)</b><br>
  失業手当(基本手当)の日額は「月給÷30×60%」で概算(実際は賃金日額の50〜80%で、年齢別の上限・下限あり。令和8年8月に改定)。
- 給付日数は自己都合・65歳未満で勤続1年以上10年未満90日、10年以上20年未満120日、20年以上150日(1年未満は対象外として扱う)。生活費は月18万円、保険・年金は月4万円、住民税は年収×6%、退職金は退職所得控除(勤続20年まで40万円×年数、最低80万円)を引いた残りの半分に所得税・住民税がかかるとして概算し、退職後30日に振り込まれると仮定、障害福祉サービスの利用料は月9,300円(一般1の上限)、A型の給料は月8万円、B型の工賃は月2万円と仮定、傷病手当金は月給の3分の2、職業訓練受講給付金は月10万円×3か月、教育訓練給付金は受講料40万円の50%、住居確保給付金は家賃6万円×3か月、就業促進定着手当は新しい給料が1割下がった想定で概算、有給は15日と仮定(土日以外を有給で休む計算)。退職前は給料で生活費をまかなえる前提で、貯金は減らしていません。
+ 給付日数は自己都合・65歳未満で勤続1年以上10年未満90日、10年以上20年未満120日、20年以上150日(1年未満は対象外として扱う)。生活費は月18万円、保険・年金は月4万円、住民税は年収×6%、退職金は退職所得控除(勤続20年まで40万円×年数、最低80万円)を引いた残りの半分に所得税・住民税がかかるとして概算し、退職後30日に振り込まれると仮定、障害福祉サービスの利用料は月9,300円(一般1の上限)、A型の給料は月8万円、B型の工賃は月2万円と仮定、傷病手当金は月給の3分の2、職業訓練受講給付金は月10万円×3か月、教育訓練給付金は受講料40万円の50%、住居確保給付金は家賃6万円×3か月、就業促進定着手当は新しい給料が1割下がった想定で概算、有給は登録した残り日数(初期値15日)で、土日以外を有給で休む計算。退職前は給料で生活費をまかなえる前提で、貯金は減らしていません。
  再就職手当は残り日数が3分の2以上で70%、3分の1以上で60%(日額にも上限あり、ここでは未反映)。<br>
  <b>くわしい手続きと、もらえる金額の調べ方は note の記事で解説しています。</b><a href="${NOTE_URL}" target="_blank" rel="noopener">記事を開く ↗</a></div>`;
 }
@@ -564,7 +564,7 @@ function render(){
   document.getElementById(e.id+'_r').textContent=`${fd(n)}・${relText(n)}。${HINT[e.id]?.(n)||''}`};e.oninput=up;up()});
  const lw=document.getElementById('lastwork');
  if(lw){const info=()=>{const n=lw.value?Math.min(0,Math.max(S.tellDay,dd2(lw.value,S.retire))):0,w=wdays(n);
-  document.getElementById('lwinfo').textContent=w===0?'有給は使わずに退職日まで働く':w<=PAID?`有給を${w}日使う(残り${PAID-w}日は消える)`:`有給${PAID}日では${w-PAID}日足りず、欠勤扱いになる`};
+  document.getElementById('lwinfo').textContent=w===0?'有給は使わずに退職日まで働く':w<=PAID()?`有給を${w}日使う${PAID()-w?`(残り${PAID()-w}日は消える)`:'(ぴったり使い切る)'}`:`有給${PAID()}日では${w-PAID()}日足りず、欠勤扱いになる`};
   lw.oninput=info;info()}
  document.querySelectorAll('.jb').forEach(b=>b.onclick=()=>{const r=document.getElementById('retire'),j=+b.dataset.job;
   const prof=j>=0?{...JOBS[j]}:{...J(),civil:false,name:'',desc:'毎日の仕事に、少しずつ限界を感じてきた。'};S=fresh(j,r&&r.value||S.retire,S.sex,0,j,prof);S.listOpen=false;render();if(j<0)document.getElementById('pf_name')?.focus()});
