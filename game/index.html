@@ -165,6 +165,10 @@ const GAME_URL='https://cocohare188.github.io/taishoku-otameshi/game/';
 const NOTE_URL='https://note.com/joyous_swan6/n/nfdc0e429a059',TRY_URL='https://cocohare188.github.io/taishoku-otameshi/';
 const CHAP=[[/伝え|揉め/,'退職の意思を伝える'],[/有給|欠勤/,'辞めると伝える前にやるべきこと'],[/受給期間/,'失業手当(受給期間の延長)'],[/任意継続|国保|国民年金|保険/,'退職の翌年のすでに決まっている支出'],[/離職票|ハローワーク|手当|不正|家賃|制度|給付金|講座/,'退職後、どんな手当をいくら受け取れる?']];
 const chap=m=>{const c=CHAP.find(([r])=>r.test(m));return c?`<span class="kiji">→ 記事「${c[1]}」で解説</span>`:''};
+const EXP=[['rent','家賃・住宅ローン',6],['food','食費',4],['util','水道・光熱費',1.5],['tel','通信費(スマホ・ネット)',1],['social','交際費・娯楽',2],['etc','日用品・その他',3.5]];
+const expOf=pr=>{const e=(pr&&pr.exp)||{};const o={};EXP.forEach(([k,,d])=>o[k]=e[k]==null?d*10000:e[k]);return o};
+const expSum=pr=>Object.values(expOf(pr)).reduce((a,b)=>a+b,0);
+const netPay=()=>Math.round(J().pay*0.78); // 推測:額面の約78%が手取り
 const SOCIAL=40000,PAID=()=>{const v=J().paid;return v==null?15:v}; // 推測値:国保・国民年金など/月
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -180,7 +184,7 @@ let H=[];
 const isMonthEnd=()=>at(1).getDate()===1;
 const rMonth=()=>P(S.retire).getMonth()+1;
 const fresh=(jobIdx,retire,sex,bonus,j=jobIdx??0,prof)=>({scene:'intro',sex:sex||'m',bonus:bonus||0,job:j,prof:prof||{...(JOBS[j]||JOBS[0])},retire:retire||defDate(),save:(prof||JOBS[j]||JOBS[0]).save,mind:50,day:-90,
-  living:180000,reason:null,tellDay:-30,lastWork:0,leave:0,pre:false,rirekiDelay:0,applyDay:null,training:false,unreported:false,insurance:null,
+  living:expSum(prof||JOBS[j]||JOBS[0]),soc:SOCIAL,spentLiv:0,spentSoc:0,earned:0,reason:null,tellDay:-30,lastWork:0,leave:0,pre:false,rirekiDelay:0,applyDay:null,training:false,unreported:false,insurance:null,
   goal:null,method:null,jobDay:null,mistakes:[],fb:'',events:[]});
 const J=()=>S.prof||JOBS[S.job]||JOBS[0];
 const AV={m:{src:'male.webp',label:'男性'},f:{src:'female.webp',label:'女性'}};
@@ -188,10 +192,13 @@ const avatar=(cls='')=>`<img class="av ${cls} ${S.mind<30?'tired':''}" src="${AV
 const daily=()=>Math.round(J().pay/30*0.6); // 推測:賃金日額の約60%
 const days=()=>J().civil||J().years<1?0:J().years>=20?150:J().years>=10?120:90;
 const TK=()=>J().civil?'退職手当':'退職金';
+const insName=()=>J().civil?'共済組合の組合員の資格(健康保険にあたる短期給付と年金に入っている資格)':'会社の健康保険と厚生年金に入っている資格(被保険者の資格)';
 const startBenefit=()=>S.applyDay==null?null:S.applyDay+7+(S.training?0:30);
 const ev=(d,t)=>S.events.push([d,t]);
-const go=d=>{ // 日付を進める。退職後だけ生活費と保険料が減る
- if(d>S.day){const from=Math.max(S.day,0),to=Math.max(d,0);S.save-=Math.round((S.living+SOCIAL)/30*(to-from));S.day=d}
+const go=d=>{ // 日付を進める。在職中は手取り−支出、退職後は支出と保険・年金が貯金から減る
+ if(d>S.day){const pre=Math.max(0,Math.min(d,0)-Math.min(S.day,0)),post=Math.max(0,d-Math.max(S.day,0));
+  const liv=Math.round(S.living/30*(pre+post)),soc=Math.round(S.soc/30*post),inc=Math.round(netPay()/30*pre);
+  S.save+=inc-liv-soc;S.spentLiv+=liv;S.spentSoc+=soc;S.earned+=inc;S.day=d}
 };
 const add=(k,v)=>{S[k]+=v};
 const taxYear=()=>Math.round(J().pay*12*0.06); // 推測:年収×6%
@@ -220,10 +227,14 @@ const SC={
     ${num('pf_age','年齢',p.age,'歳',18,64)}${num('pf_years','勤続年数',p.years,'年',0,50)}${num('pf_pay','月給(額面)',Math.round(p.pay/10000),'万円',10,200)}${num('pf_save','いまの貯金',Math.round(p.save/10000),'万円',0,99999)}${num('pf_paid','有給休暇の残り',p.paid==null?15:p.paid,'日',0,99)}
    </div>
    <p class="hint" id="pf_r"></p>
-   <p class="sec">3. 退職予定日</p>
+   <p class="sec">3. 毎月の支出</p>
+   <div class="reg">${EXP.map(([k,l])=>`<label class="date">${l}<span class="dsel"><input type="number" class="pf" id="ex_${k}" inputmode="decimal" min="0" max="999" step="0.5" value="${expOf(p)[k]/10000}"><span>万円</span></span></label>`).join('')}</div>
+   <p class="hint">在職中は「手取り(月給の約78%・推測)−支出」が毎月の貯金に加わり、退職後は支出と健康保険・年金の保険料が貯金から減ります。いまの合計は月${man(expSum(p))}。</p>
+   <p class="sec">4. 退職予定日</p>
    <label class="date">退職予定日<input type="hidden" class="dpick" id="retire" value="${S.retire}" min="${iso(new Date(new Date().getFullYear()-1,0,1))}" max="${iso(new Date(new Date().getFullYear()+3,11,31))}"></label>
-   <p class="hint">月末の日付にするか、月の途中にするかで、保険料や住民税の扱いが変わります。</p>`},
-  ch:()=>[{t:'この内容で登録して始める',go(){readProf();const v=document.getElementById('retire').value;S.retire=v||defDate();S.bonus=0;S.save=J().save;S.day=-90;S.scene='reason';S.fb=`登録完了。${J().age}歳、${J().name}、勤続${J().years}年、月給${man(J().pay)}、貯金${man(J().save)}、有給の残り${PAID()}日。ここから先は、あなたの選択と、ときどき起きる出来事で展開が変わります。`}}]},
+   <p class="hint">月末の日付にするか、月の途中にするかで、保険料や住民税の扱いが変わります。</p>
+   <p class="hint">画面上の「心の余裕」は、ストレスや安心感をゲームとして表した数値です。50から始まり、無理をすると下がり、休んだり備えたりすると上がります(0〜100)。医学的な指標ではありません。</p>`},
+  ch:()=>[{t:'この内容で登録して始める',go(){readProf();const v=document.getElementById('retire').value;S.retire=v||defDate();S.bonus=0;S.save=J().save;S.living=expSum(J());S.day=-90;S.scene='reason';S.fb=`登録完了。${J().age}歳、${J().name}、勤続${J().years}年、月給${man(J().pay)}、貯金${man(J().save)}、有給の残り${PAID()}日、毎月の支出${man(S.living)}。ここから先は、あなたの選択と、ときどき起きる出来事で展開が変わります。`}}]},
  reason:{step:'第1章 退職まで',title:()=>'いちばんの理由は?',
   body:()=>`<p>退職予定日は<strong>${fd(0)}</strong>。夜、天井を見ながら考える。辞めたい理由はいくつもあるけれど、決め手になったのは…</p>`,
   ch:()=>[
@@ -260,20 +271,37 @@ const SC={
  prep:{step:'第1章 退職まで',title:()=>'在職中にやっておくことは?',
   body:()=>`<p>まだ給料が出ているうちに、準備できることがある。</p>
    <div class="fb">${isMonthEnd()
-   ?`<b>${fd(0)}は月末。</b>その月の社会保険は会社の保険のまま。翌月1日から国保と国民年金に切り替わる。`
-   :`<b>${fd(0)}は月の途中。</b>資格を失うのは${fd(1)}。この月は会社の社会保険料がかからず、国保と国民年金をこの月から自分で払う。月末退職と比べて、手取りが減ったように見えることもある。`}</div>`,
+   ?`<b>${fd(0)}は月末。</b>退職日の翌日の${fd(1)}に、${insName()}を失う。退職した月の保険料は${J().civil?'共済':'会社の保険'}で納め、翌月1日から国保と国民年金(または任意継続・家族の扶養)に切り替わる。`
+   :`<b>${fd(0)}は月の途中。</b>${insName()}を失うのは、退職日の翌日の${fd(1)}。この月は会社の社会保険料がかからず、国保と国民年金をこの月から自分で払う。月末退職と比べて、手取りが減ったように見えることもある。`}</div>`,
   ch:()=>[
-   ...(S.reason==='心身の不調'&&!J().civil?[{t:'医師に相談し、休職して傷病手当金を申請する',s:'健康保険から、休んだ日について給料のおよそ3分の2が出る',go(){S.shobyo=true;add('mind',15);S.fb='傷病手当金は、病気やけがで働けないときに健康保険から出る給付金。健康保険に1年以上入っていて、退職日に働けない状態(出勤しない)なら、退職後も通算1年6か月まで受け取れる。受け取っている間は失業手当を受け取れないので、失業手当の受給期間延長を申請しておくのが大事。'}}]:[]),
+   ...(S.reason==='心身の不調'?[{t:'医師に相談し、傷病手当金を受け取る準備をする',s:J().civil?'共済組合から、休んだ日について給料のおよそ3分の2が出る':'健康保険から、休んだ日について給料のおよそ3分の2が出る',go(){S.shobyo=true;add('mind',15);S.fb=(J().civil?'共済組合にも傷病手当金がある(1日分は標準報酬月額÷22×3分の2)。':'')+'傷病手当金は、病気やけがで働けないときに健康保険から出る給付金。健康保険に1年以上入っていて、退職日に働けない状態(出勤しない)なら、退職後も通算1年6か月まで受け取れる。受け取っている間は失業手当を受け取れないので、失業手当の受給期間延長を申請しておくのが大事。'}}]:[]),
    {t:'転職サイトに登録して情報収集',s:'辞める前に相場を知っておく',go(){S.pre=true;S.fb='求人の相場が分かると、退職後に焦らずにすむ。再就職までの期間が短くなりやすい。'}},
-   {t:'固定費を見直す',s:'スマホ・サブスク・保険を整理',go(){S.living=160000;add('mind',5);S.fb='退職後の生活費が月18万円→16万円になった(推測)。収入がない期間ほど効いてくる。'}},
+   {t:'固定費を見直す',s:'スマホ・サブスク・保険を整理',go(){const b=S.living;S.living=Math.max(0,S.living-20000);add('mind',5);S.fb=`毎月の支出が${man(b)}→${man(S.living)}になった(格安SIMやサブスク解約で2万円減らせたと仮定)。収入がない期間ほど効いてくる。`}},
    {t:'特に何もしない',s:'辞めてから考える',go(){S.fb='それも一つ。ただ、退職後は手続きが一気に来る。'}}]
-  .map(c=>({...c,go(){c.go();go(Math.max(S.day,S.lastWork-5));S.scene='bonuscheck'}}))},
+  .map(c=>({...c,go(){c.go();if(S.shobyo){S.scene='clinic';return}go(Math.max(S.day,S.lastWork-5));S.scene='bonuscheck'}}))},
+ clinic:{step:'第1章 退職まで',title:()=>'受診と診断書の準備',
+  body:()=>`<p>傷病手当金を受け取るには、医師に「働けない状態」と認めてもらうことが出発点になる。</p>
+   <div class="fb"><b>退職前にやること</b><ul><li>心療内科やメンタルクリニックを受診する。初診の予約が1か月先になることもあるので、退職日の1か月前くらいまでに。</li><li>診断書は発行まで1週間ほどかかることがある。</li><li>${J().civil?'共済組合員証':'健康保険証(資格確認書)'}の記号・番号を控えておく。申請書に書く欄がある。</li><li>退職日は出勤しない(有給や欠勤にする)。退職日に働くと、退職後に受け取り続ける条件を満たせない。</li><li>${J().civil?'共済組合':'加入している健康保険(協会けんぽや健康保険組合)'}に、申請書の様式と提出先を確認する。</li></ul></div>
+   ${dfield('clinicday','受診する日',Math.max(S.day+1,-30),S.day+1,0)}`,
+  ch:()=>[
+   {t:'この日に受診して、診断書を依頼する',s:'いま困っていることを自分の言葉で話す',go(){const n=rd('clinicday',Math.max(S.day+1,-30),S.day+1,0);ev(n,'心療内科を受診し、診断書を依頼(保険証の記号・番号も控える)');ev(Math.min(0,n+7),'診断書を受け取る');
+     if(n>-7){add('mind',-5);S.mistakes.push('受診が退職日の直前になり、診断書の準備がぎりぎりになった');S.fb='診断書は退職日に間に合ったが、余裕がなかった。初診の予約が取れないこともあるので、早めの受診が安心。'}
+     else S.fb='医師に、眠れない日や出勤がつらい日のことを話した。療養が必要と判断され、診断書を書いてもらえることになった。'}},
+   {t:'やっぱり受診しない',s:'病院に行くのは気が重い',go(){S.shobyo=false;S.mistakes.push('傷病手当金を考えたのに受診せず、受け取れなかった');S.fb='受診しないと、働けない状態だと証明できず傷病手当金は受け取れない。'}}]
+  .map(c=>({...c,go(){c.go();go(Math.max(S.day,S.lastWork-5));S.scene=J().civil?'kyosai':'bonuscheck'}}))},
  bonuscheck:{step:'第1章 退職まで',title:()=>J().civil?'退職手当、いくらになる?':'退職金、出るんだっけ?',
   body:()=>J().civil?`<p>最終出社日の${fd(S.lastWork)}が近づいてきた。公務員の退職手当は法律や条例で決まっているけれど、自己都合だと割合が下がると聞いた。</p>`:`<p>最終出社日の${fd(S.lastWork)}が近づいてきた。そういえば、うちの会社に退職金はあるんだろうか。</p>`,
   ch:()=>[
    {t:J().civil?'総務(人事)に退職手当の見込み額と支給日を聞く':'退職金規程を確認して、人事に金額と支払日を聞く',s:J().civil?'退職手当は法律・条例で計算方法が決まっている':'就業規則や退職金規程を読む',go(){S.bonusChecked=true;add('mind',5);if(J().civil){S.fb='公務員の退職手当は勤続年数と退職理由で計算される。自己都合退職だと支給割合が下がる。失業手当がないぶん、退職後の生活費の柱になる。';return}S.fb='退職金は法律で決まったものではなく、会社の規程しだい。ない会社もある。勤続年数や退職理由(自己都合か会社都合か)で金額が変わることも多い。支払日は1〜2か月後が多い。'}},
    {t:'確認しない',s:'出たらラッキー',go(){S.bonusChecked=false;S.fb='金額も支払日もわからないまま退職日を迎えることになる。生活費の計画が立てにくい。'}}]
-  .map(c=>({...c,go(){c.go();S.scene='last'}}))},
+  .map(c=>({...c,go(){c.go();S.bcDone=true;S.scene=J().civil&&!S.kyoSeen?'kyosai':'last'}}))},
+ kyosai:{step:'第1章 退職まで',title:()=>'共済の健康保険、退職後はどうする?',
+  body:()=>`<p>職場の共済担当から「任意継続を希望するなら、退職前に申出書を出してください」と案内があった。</p>
+   <div class="fb">共済組合の任意継続は、退職後も最長2年、共済の健康保険(短期給付)を続けられる制度。期限は退職日から20日以内だが、${rMonth()===3?'3月末で退職する人は2月末までに申し出る':'所属所(職場)で書類を作る必要がある'}など、<b>退職前に準備するのが一般的</b>。国保と保険料を比べてから決めよう。</div>`,
+  ch:()=>[
+   {t:'国保の保険料も調べて比べ、任意継続を申し出る',s:'市区町村で国保の見込み額を聞いてから決める',go(){S.kyoPre=true;ev(S.lastWork-1,'共済組合に任意継続の申出書を提出(所属所経由・退職前)');add('mind',5);S.fb='退職前に申出書を出した。退職後も保険証が切れ目なく使える。掛金は在職中の約2倍が目安。'}},
+   {t:'退職してから考える',s:'今は忙しい',go(){S.kyoPre=false;S.fb='退職後でも国保には入れる。ただ、任意継続は退職前の準備が必要なことが多い。'}}]
+  .map(c=>({...c,go(){c.go();S.kyoSeen=true;S.scene=S.bcDone?'last':'bonuscheck'}}))},
  last:{step:'第1章 退職まで',title:()=>`最終出社日、${fd(S.lastWork)}`,
   body:()=>{const m=rMonth();let tax='';
    if(m<=4){const t=Math.round(taxYear()/12*(5-m));S.taxLump=t;tax=`<p>最後の給料明細を見ると、住民税${man(t)}が一括で引かれる予定だ。1月〜4月に退職すると、5月分までの残りが最後の給料から引かれるのが原則。</p>`}
@@ -283,7 +311,7 @@ const SC={
    {t:'「特にないです」と答える',s:'早く帰りたい',go(){S.fb='公務員は雇用保険に入っていないので、離職票は出ない。'}}]:[
    {t:'「離職票をください」とはっきり頼む',s:'失業手当の手続きに必要な書類',go(){S.fb='正解。離職票は退職後10日ほどで届くのが目安。これがないとハローワークで手続きできない。'}},
    {t:'「特にないです」と答える',s:'早く帰りたい',go(){S.rirekiDelay=14;add('mind',-5);S.mistakes.push('離職票を頼まず、届くのが約2週間遅れた');S.fb='離職票がなかなか届かない…。会社に問い合わせてやっと発行。手続きが約2週間遅れた。'}}])
-  .map(c=>({...c,go(){c.go();if(S.taxLump){S.save-=S.taxLump;ev(S.lastWork,`最後の給料から住民税${man(S.taxLump)}を一括天引き`)}
+  .map(c=>({...c,go(){c.go();if(S.shobyo&&S.lastWork===0){S.shobyo=false;S.mistakes.push('退職日に出勤したため、退職後の傷病手当金を受け取る条件を満たせなかった');S.fb+=' ただし退職日まで出勤したので、退職後に傷病手当金を受け取り続ける条件を満たせなかった。'}if(S.taxLump){S.save-=S.taxLump;ev(S.lastWork,`最後の給料から住民税${man(S.taxLump)}を一括天引き`)}
    if(S.lastWork<0)ev(S.lastWork,S.leave?`最終出社日(翌日から有給${S.leave}日)`:'最終出社日');ev(0,'退職日');go(0);S.scene='retireday'}}))},
  retireday:{step:'退職日',cls:'rday',title:()=>'今日で、退職。',
   body:()=>{const before=[...S.events].filter(e=>e[0]<0).sort((a,b)=>a[0]-b[0]);
@@ -297,34 +325,48 @@ const SC={
   ch:()=>[{t:'退職の翌日へ進む',s:`${fd(1)}、無職1日目`,go(){S.bonus=readBonus();if(S.bonus)ev(0,`退職金${man(S.bonus)}の${S.bonusChecked?'金額を最終確認':'明細を受け取る(事前確認なし)'}`);go(1);S.scene='insurance'}}]},
  insurance:{step:'第2章 退職直後',title:()=>'健康保険と年金、どうする?',
   body:()=>`<p>${fd(1)}から、会社の健康保険証は使えない。何もしなければ無保険になる。</p>
-   <div class="rows"><div class="row"><span>任意継続の申請期限</span><b>${fd(20)}</b></div><div class="row"><span>国保・国民年金の手続き期限</span><b>${fd(14)}</b></div></div>
+   <div class="rows"><div class="row"><span>任意継続の申請期限</span><b>${J().civil&&S.kyoPre?'退職前に申出済み':fd(20)+(J().civil&&rMonth()===3?'(3月末退職は2月末まで)':'')}</b></div><div class="row"><span>家族の扶養に入る届け出</span><b>${fd(5)}ごろまで(家族の勤務先へ)</b></div><div class="row"><span>国保・国民年金の手続き期限</span><b>${fd(14)}</b></div></div>
    ${dfield('insday','手続きに行く日',8,1,90)}`,
   ch:()=>[
    {t:J().civil?'この日に共済組合の任意継続を申請する':'この日に任意継続を申請する',s:`期限は${fd(20)}`,go(){const n=rd('insday',8,1,90);
-     if(n>20){S.insurance='国保';S.mistakes.push(`任意継続の期限(${fd(20)})を過ぎて申請できず、国保に`);add('mind',-5);ev(n,'任意継続は期限切れ→国保と国民年金に切り替え');S.fb='任意継続は20日を1日でも過ぎると原則入れない。しかたなく国保へ。';lateIns(n)}
+     if(J().civil&&!S.kyoPre&&rMonth()===3){S.insurance='国保';S.mistakes.push('共済の任意継続は3月末退職だと2月末までの申出が必要で、間に合わず国保に');add('mind',-5);ev(n,'共済の任意継続は申出期限切れ→国保と国民年金に切り替え');S.fb='3月末で退職する場合、共済の任意継続は退職前(2月末まで)に申し出る必要があった。しかたなく国保へ。';lateIns(n)}
+     else if(J().civil&&S.kyoPre){S.insurance='任意継続';ev(1,'共済の任意継続組合員になる(退職前に申出済み)');ev(n,'国民年金に切り替え');S.fb='退職前に申し出ていたので、保険はそのまま切れ目なく使える。年金は市区町村で国民年金へ。';if(n>14)S.mistakes.push('国民年金の切り替えが14日の期限より遅れた')}
+     else if(n>20){S.insurance='国保';S.mistakes.push(`任意継続の期限(${fd(20)})を過ぎて申請できず、国保に`);add('mind',-5);ev(n,'任意継続は期限切れ→国保と国民年金に切り替え');S.fb='任意継続は20日を1日でも過ぎると原則入れない。しかたなく国保へ。';lateIns(n)}
      else{S.insurance='任意継続';ev(n,'任意継続を申請/国民年金に切り替え');S.fb='保険料は会社負担分もかかるので在職中の約2倍が目安。年金は市区町村で国民年金へ。';if(n>14)S.mistakes.push('国民年金の切り替えが14日の期限より遅れた')}}},
+   {t:'この日までに、家族の扶養に入る',s:'家族の勤務先経由で届け出。保険料はかからない',go(){const n=rd('insday',8,1,90);
+     if(!J().civil&&daily()>=3612&&S.reason!=='心身の不調'){S.insurance='国保';S.mistakes.push('失業手当の日額が3,612円以上で扶養に入れず、手続きが遅れた');ev(n,'扶養は対象外→国保と国民年金に切り替え');S.fb='扶養に入れるのは、これからの年収見込みが130万円未満の人。失業手当の日額が3,612円以上だと、受け取っている間は扶養に入れない。国保に入り直した。';lateIns(n)}
+     else{S.insurance='扶養';S.soc=0;ev(n,'家族の勤務先を通じて健康保険の扶養に入る(配偶者なら国民年金は第3号に)');S.fb='扶養に入ると、健康保険料はかからない。配偶者の扶養なら国民年金も第3号被保険者になり、自分で保険料を払わなくてよい。届け出は家族の勤務先が行う。'}}},
    {t:'この日に国保へ切り替える',s:`期限は${fd(14)}`,go(){const n=rd('insday',8,1,90);S.insurance='国保';ev(n,'国保と国民年金に切り替え');
      S.fb='国保は前年の所得で保険料が決まるので、初年度は高めになりがち。';lateIns(n)}},
    {t:'あとでいいや',s:'今は何もしたくない',go(){S.insurance='放置';add('mind',-10);S.save-=SOCIAL;ev(35,'保険証がなく病院で全額自己負担→あわてて国保へ');S.mistakes.push(`${fd(14)}の期限を過ぎて保険を放置し、まとめて請求された`);S.fb='1か月後、歯が痛くなって病院へ。保険証がなく全額自己負担に。後から国保に入ったが、保険料は資格を失った日までさかのぼって請求された。'}}]
-  .map(c=>({...c,go(){c.go();if(J().civil){go(Math.max(S.day,10));S.scene='hwcivil';return}S.arr=10+S.rirekiDelay;ev(S.arr,'離職票が届く');go(S.arr);S.scene='hellowork'}}))},
+  .map(c=>({...c,go(){c.go();if(S.insurance==='扶養')afterIns();else S.scene='pension'}}))},
+ pension:{step:'第2章 退職直後',title:()=>'国民年金の保険料、どうする?',
+  body:()=>`<p>市区町村の窓口で国民年金に切り替えた。届いた納付書には月1万7,920円(2026年度)とある。収入がないなかで、毎月払えるだろうか。</p>
+   <p class="hint">失業や退職で保険料を払うのが難しいときは「退職(失業)による特例免除」を申請できる。本人の所得を除いて審査してくれる。申請先は市区町村の国民年金窓口で、${J().civil?'退職したことがわかる書類(退職辞令の写しなど)':'離職票か雇用保険受給資格者証の写し'}が必要。</p>`,
+  ch:()=>[
+   {t:'口座振替で払う',s:'将来の年金額は減らない',go(){S.fb='口座振替や前納にすると、少し割引になる。'}},
+   {t:'特例免除を申請する',s:'承認されれば保険料が全額または一部免除',go(){S.soc=Math.max(0,S.soc-18000);ev(S.day+1,'市区町村の窓口で国民年金の特例免除を申請');add('mind',5);S.fb='免除された期間も受給資格期間に数えられ、障害年金なども守られる。将来の年金額は少し減るが、10年以内なら追納できる。'}},
+   {t:'払わずに放っておく',s:'あとで払えばいい',go(){S.soc=Math.max(0,S.soc-18000);add('mind',-5);S.mistakes.push('国民年金を払わず免除も申請しないまま、未納に');S.fb='未納のままだと督促が来る。もし病気やけがで障害が残っても、障害年金を受け取れないおそれがある。払えないときは免除の申請を。'}}]
+  .map(c=>({...c,go(){c.go();afterIns()}}))},
  hwcivil:{step:'第3章 ハローワーク',title:()=>'公務員には、失業手当がない',
   body:()=>`<p>友人に「失業保険もらってる?」と聞かれて気づいた。公務員は原則として雇用保険に入っていないので、ハローワークで失業手当(基本手当)は受け取れない。生活費の頼りは${TK()}と貯金だ。</p>
    <p class="hint">${TK()}が、もし雇用保険に入っていた場合の失業手当より少ないときは、差額が「失業者の退職手当」として出る仕組みがある(条件あり、この試作では計算していない)。</p>
    ${dfield('hwday','ハローワークに行く日',Math.max(S.day,10)+1,Math.max(S.day,10),330)}`,
   ch:()=>[
    {t:'この日にハローワークで求職登録して求人を探す',s:'求人紹介や職業相談、職業訓練は誰でも使える',go(){const n=rd('hwday',S.day+1,S.day,330);go(n);ev(n,'ハローワークで求職登録(失業手当はなし)');S.hwJob=true;S.fb='手当は出ないが、求人の紹介や職業訓練の相談はできる。'}},
-   {t:'ハローワークは使わない',s:'自分で探す',go(){S.fb='公務員だった人にとって、ハローワークは手当のためではなく求人探しの場所になる。'}}]
+   {t:'ハローワークは使わない',s:'自分で探す',go(){S.fb='公務員だった人にとって、ハローワークは手当のためではなく求人探しの場所になる。'}},
+   ...(S.shobyo&&!S.shobyoDone?[{t:'まず3か月療養する(共済の傷病手当金を受け取る)',s:'月に一度受診し、毎月請求書を出す',go(){const amt=Math.round(J().pay*2/3*3);S.shobyoDone=true;[30,60,90].forEach((d,i)=>ev(S.day+d,`共済の傷病手当金請求書(${i+1}か月分)を提出。本人と医師が記入`));go(S.day+90);addBenefit('傷病手当金(共済・3か月分)',amt,S.day);add('mind',20);S.fb=`3か月、療養に専念した。共済組合の傷病手当金として約${man(amt)}を受け取った(月給の3分の2で推測)。`}}]:[])]
   .map(c=>({...c,go(){c.go();if(S.bonus&&!S.bonusPaid){go(30);S.preBonus=S.save;const b=bonusCalc(S.bonus,J().years);S.save+=b.net;S.bonusPaid=b.net;ev(30,`${TK()}が振り込まれ、貯金が${man(b.net)}増える`);S.scene='bonus'}else S.scene='seigen'}}))},
  hellowork:{step:'第3章 ハローワーク',title:()=>'失業手当の手続き、いつ行く?',
   body:()=>`<p>${fd(S.arr)}、離職票が${S.rirekiDelay?'やっと':''}届いた。失業手当(基本手当)をもらうには、住所地のハローワークで「求職の申込み」が必要。受け取れる期間は原則${fd(365+(S.ext||0))}まで${S.ext?'(療養のぶん延長済み)':''}。</p>${S.shobyo&&!S.shobyoDone?`<p class="hint">傷病手当金を受け取っているなら、先に療養して、元気になってから失業手当の手続きをする道もある。</p>`:''}${dfield('hwday','ハローワークに行く日',Math.max(S.day,S.arr+1),Math.max(S.day,S.arr),330)}`,
   ch:()=>[
    {t:'この日にハローワークへ行く',go(){const mn=Math.max(S.day,S.arr),n=rd('hwday',mn+1,mn,330);S.applyDay=n;const late=S.shobyoDone?0:n-(S.arr+1);
-     S.fb='手続き後、まず7日間の待期期間。自己都合退職だとさらに1か月の給付制限がある(2025年4月から2か月→1か月に短縮)。';
+     S.fb='持ち物は、離職票(1と2)、マイナンバーカード(ない場合は通知カードと運転免許証など)、写真2枚(マイナンバーカードを毎回出すなら省略可)、本人名義の通帳かキャッシュカード。手続き後、まず7日間の待期期間。自己都合退職だとさらに1か月の給付制限がある(2025年4月から2か月→1か月に短縮)。';
      if(late>=14){add('mind',Math.min(15,Math.round(late/2)));S.mistakes.push(`手続きを${late}日遅らせ、手当の開始も遅れた`);S.fb='少し休んで心は回復。ただ、手当は手続きした日から数えるので、そのぶん受け取り開始が遅れる。'}
      const cap=365+(S.ext||0)-(n+37);if(cap<days()){S.mistakes.push(`受給期間(${fd(365+(S.ext||0))}まで)に間に合わず、手当が最大${Math.max(0,cap)}日分に減った`);S.fb+=` 受け取れる期間は${fd(365)}まで。今からだと全${days()}日分は受け取れない。`}}},
    {t:'行かない',s:'すぐ次が決まる気がする',go(){S.applyDay=null;S.mistakes.push('ハローワークに行かず、失業手当も再就職手当も0円');S.fb='手続きしなければ1円も受け取れない。再就職手当も、受給資格が決まっていないともらえない。'}}]
-  .map(c=>({...c,go(){c.go();if(S.applyDay!=null){go(S.applyDay);ev(S.applyDay,'ハローワークで求職の申込み');ev(S.applyDay+7,'待期7日が終わる')}
-   if(S.bonus&&!S.bonusPaid){go(30);S.preBonus=S.save;const b=bonusCalc(S.bonus,J().years);S.save+=b.net;S.bonusPaid=b.net;ev(30,`退職金が振り込まれ、貯金が${man(b.net)}増える`);S.scene='bonus'}else S.scene='seigen'}})).concat(S.shobyo&&!S.shobyoDone?[{t:'まず3か月療養する(傷病手当金を受け取る)',s:'失業手当の受給期間延長も申請する',go(){const amt=Math.round(J().pay/30*2/3*90);S.shobyoDone=true;S.ext=90;ev(S.day+1,'ハローワークで受給期間の延長を申請(療養のため)');go(S.day+90);addBenefit('傷病手当金(3か月分)',amt,S.day);add('mind',20);S.fb=`3か月、療養に専念した。傷病手当金として約${man(amt)}を受け取った(月給の3分の2で推測)。受給期間を延長したので、失業手当の権利は残っている。`;}}]:[])},
+  .map(c=>({...c,go(){c.go();if(S.applyDay!=null){go(S.applyDay);ev(S.applyDay,'ハローワークで求職の申込みと受給資格の決定(離職票・マイナンバーカード・写真・通帳)');ev(S.applyDay+7,'待期7日が終わる');ev(S.applyDay+10,'雇用保険受給者説明会に出る(受給資格者証と失業認定申告書をもらう)')}
+   if(S.bonus&&!S.bonusPaid){go(30);S.preBonus=S.save;const b=bonusCalc(S.bonus,J().years);S.save+=b.net;S.bonusPaid=b.net;ev(30,`退職金が振り込まれ、貯金が${man(b.net)}増える`);S.scene='bonus'}else S.scene='seigen'}})).concat(S.shobyo&&!S.shobyoDone?[{t:'まず3か月療養する(傷病手当金を受け取る)',s:'失業手当の受給期間延長も申請する',go(){const amt=Math.round(J().pay/30*2/3*90);S.shobyoDone=true;S.ext=90;ev(S.day+1,'ハローワークで受給期間の延長を申請(療養のため。離職票・医師の証明など)');[30,60,90].forEach((d,i)=>ev(S.day+d,`傷病手当金の申請書(${i+1}か月分)を提出。本人と医師が記入して健康保険へ郵送`));go(S.day+90);addBenefit('傷病手当金(3か月分)',amt,S.day);add('mind',20);S.fb=`3か月、療養に専念した。傷病手当金として約${man(amt)}を受け取った(月給の3分の2で推測)。受給期間を延長したので、失業手当の権利は残っている。`;}}]:[])},
  bonus:{step:'第3章 退職後の暮らし',title:()=>`${TK()}が振り込まれた!`,
   body:()=>{const b=bonusCalc(S.bonus,J().years);return `<p>${fd(30)}、通帳を見ると会社から振り込みがあった。</p>
    <p class="big up">+${man(b.net)}</p>
@@ -353,8 +395,8 @@ const SC={
   body:()=>`<p>${fd(S.day)}、通帳の残高は${man(S.save)}。来月の家賃を払うと、生活費がほとんど残らない。</p>
    <p class="hint">住居確保給付金は、離職から2年以内で、収入と預貯金が一定以下の人に、家賃相当額(地域ごとの上限あり)を原則3か月、最長9か月、自治体が大家さんに直接払ってくれる制度。窓口は市区町村の自立相談支援機関。</p>`,
   ch:()=>[
-   {t:'自立相談支援機関に相談して、住居確保給付金を申請する',s:'求職活動を続けることが条件',go(){S.housing=true;addBenefit('住居確保給付金(家賃6万円×3か月)',180000,S.day+14);add('mind',10);S.fb='家賃は月6万円と仮定。支給中はハローワークでの相談や応募などの求職活動が必要。'}},
-   {t:'実家に頼る',s:'家族に事情を話す',go(){S.housing=true;add('mind',-5);S.living=Math.max(100000,S.living-60000);S.fb='実家に戻って家賃がなくなった。生活費が月6万円下がった(推測)。'}},
+   {t:'自立相談支援機関に相談して、住居確保給付金を申請する',s:'求職活動を続けることが条件',go(){S.housing=true;const r=Math.min(expOf(J()).rent||60000,60000);ev(S.day+1,'自立相談支援機関で住居確保給付金を申請(離職がわかる書類・本人確認書類・通帳・賃貸契約書など)');addBenefit(`住居確保給付金(家賃${man(r)}×3か月)`,r*3,S.day+14);add('mind',10);S.fb='家賃は登録した額(上限6万円と仮定、実際は地域ごとに上限がある)。支給中はハローワークでの相談や応募などの求職活動が必要。'}},
+   {t:'実家に頼る',s:'家族に事情を話す',go(){S.housing=true;add('mind',-5);const r=expOf(J()).rent;S.living=Math.max(0,S.living-r);S.fb=`実家に戻って家賃がなくなった。毎月の支出が${man(r)}下がった。`}},
    {t:'なんとかする',s:'カードの支払いを後回しに…',go(){S.housing=true;add('mind',-15);S.mistakes.push('家賃が払えなくなりそうなのに、使える制度を調べなかった');S.fb='使える制度を知らないまま、ぎりぎりの生活が続いた。'}}]
   .map(c=>({...c,go(){c.go();S.scene='goal'}}))},
  goal:{step:'第5章 再就職編',title:()=>'次に、何をしたい?',
@@ -368,7 +410,7 @@ const SC={
   body:()=>`<p>訓練といっても、いくつか道がある。体調や働き方の希望に合わせて選べる。</p>
    <p class="hint">障害福祉サービスは、障害者手帳がなくても、医師の診断書などで市区町村が必要と認めれば使える場合がある。利用には市区町村で「障害福祉サービス受給者証」の申請が必要。</p>`,
   ch:()=>[
-   {t:'ハロートレーニング(公的職業訓練)',s:'受講料は原則無料(テキスト代などは自己負担)。数か月で資格や技能を身につける',go(){S.base=100;S.training=true;add('mind',5);if(noUI()){const amt=100000*3;addBenefit('職業訓練受講給付金(月10万円×3か月)',amt,S.day+30);S.fb='失業手当を受け取れない人は「求職者支援制度」で訓練を受けられ、本人の収入が月8万円以下・世帯収入が月30万円以下・金融資産300万円以下などの条件を満たすと、職業訓練受講給付金(月10万円+通所手当)が出る。訓練は3か月と仮定。';S.scene='method';return}S.fb='受講中は失業手当の給付制限が解除され、条件を満たせば訓練が終わるまで手当が延長されることもある。';S.scene='method'}},
+   {t:'ハロートレーニング(公的職業訓練)',s:'受講料は原則無料(テキスト代などは自己負担)。数か月で資格や技能を身につける',go(){S.base=100;S.training=true;add('mind',5);if(noUI()){const amt=100000*3;ev(S.day+1,'ハローワークで求職者支援訓練に申し込み、職業訓練受講給付金の事前審査を受ける(収入・資産がわかる書類)');addBenefit('職業訓練受講給付金(月10万円×3か月。毎月ハローワークで支給申請)',amt,S.day+30);S.fb='失業手当を受け取れない人は「求職者支援制度」で訓練を受けられ、本人の収入が月8万円以下・世帯収入が月30万円以下・金融資産300万円以下などの条件を満たすと、職業訓練受講給付金(月10万円+通所手当)が出る。訓練は3か月と仮定。';S.scene='method';return}S.fb='受講中は失業手当の給付制限が解除され、条件を満たせば訓練が終わるまで手当が延長されることもある。';S.scene='method'}},
    {t:'民間スクールの講座を自分で受ける(教育訓練給付金)',s:'国が指定した講座なら、受講料の一部が戻ってくる',go(){S.base=110;S.training=true;S.save-=400000;ev(S.day+1,'指定講座に申し込み、受講料40万円を払う');
      const ok=!J().civil&&J().years>=1;if(ok){S.eduGrant=true;S.fb='雇用保険に3年以上(はじめて使うなら1年以上)入っていて、退職から1年以内に受講を始めれば教育訓練給付金の対象。特定一般教育訓練なら受講料の40%、資格を取って就職すると+10%で最大50%が戻る(ここでは受講料40万円と仮定)。受講は給付制限の解除にもなる。'}
      else{S.fb='教育訓練給付金は雇用保険に入っていた人の制度なので、今回は対象外。受講料は全額自己負担になった。';S.mistakes.push('教育訓練給付金の対象外の講座代を全額自己負担')}
@@ -432,9 +474,10 @@ function finish(jobDay){
  if(S.welfare){const mo=Math.max(0,(jobDay-S.wStart)/30);S.wNet=Math.round((S.wInc-S.wFee)*mo);S.save+=S.wNet;ev(jobDay-1,`${S.wLabel}の利用を終える(${S.welfare==='移行'?'就職後は定着支援を受けられる':'一般就労へ移行'})`)}
  S.res=r;
  ev(jobDay,'新しい会社に入社');
- if(S.eduGrant){addBenefit('教育訓練給付金(受講料の50%・修了と就職のあとに申請)',200000,jobDay+30,false)}
- if(r.saihou>0&&(S.goal!=='同職種'||S.welfare)){const amt=Math.round(Math.min(J().pay/30*0.1*180,r.dd*r.left*0.2));addBenefit('就業促進定着手当(入社6か月後に申請)',amt,jobDay+190,false);S.teichaku=amt}
- if(r.saihou)ev(jobDay+1,`再就職手当を申請(入社翌日から1か月以内)`);
+ if(S.eduGrant){addBenefit('教育訓練給付金(受講料の50%。修了日の翌日から1か月以内に、修了証明書と領収書を持ってハローワークで申請)',200000,jobDay+30,false)}
+ if(r.saihou>0&&(S.goal!=='同職種'||S.welfare)){const amt=Math.round(Math.min(J().pay/30*0.1*180,r.dd*r.left*0.2));addBenefit('就業促進定着手当(入社6か月後の翌日から2か月以内に申請。6か月分の給与明細が必要)',amt,jobDay+190,false);S.teichaku=amt}
+ if(S.applyDay!=null&&r.got>0){let c=0;for(let d=S.applyDay+28;d<jobDay&&c<8;d+=28,c++)ev(d,`失業認定日(${c+1}回目)。求職活動の実績を申告し、約1週間後に手当が振り込まれる`)}
+ if(r.saihou){ev(jobDay+1,`再就職手当を申請(入社翌日から1か月以内。会社に書いてもらう採用証明書と受給資格者証を持ってハローワークへ)`);ev(jobDay+45,`再就職手当が振り込まれる(審査後、申請から1か月ほど)`)}
  const jd=at(jobDay);
  const ry=P(S.retire).getFullYear();
  if(jd.getFullYear()===ry&&jd.getMonth()<11)ev(jobDay+1,'前の会社の源泉徴収票を新しい会社に出す(年末調整用)');
@@ -461,13 +504,14 @@ function dpick(e){
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clampN=(id,min,max,def)=>{const e=document.getElementById(id);const v=e?Math.round(+e.value):NaN;return isNaN(v)?def:Math.max(min,Math.min(max,v))};
 function readProf(){const p=J(),nm=document.getElementById('pf_name');
- S.prof={...p,name:(nm&&nm.value.replace(/[<>&"'`]/g,'').trim()?nm.value.replace(/[<>&"'`]/g,'').trim().slice(0,20):p.name),age:clampN('pf_age',18,64,p.age),years:clampN('pf_years',0,50,p.years),pay:clampN('pf_pay',10,200,p.pay/10000)*10000,save:clampN('pf_save',0,99999,p.save/10000)*10000,paid:clampN('pf_paid',0,99,p.paid==null?15:p.paid),
+ S.prof={...p,name:(nm&&nm.value.replace(/[<>&"'`]/g,'').trim()?nm.value.replace(/[<>&"'`]/g,'').trim().slice(0,20):p.name),age:clampN('pf_age',18,64,p.age),years:clampN('pf_years',0,50,p.years),pay:clampN('pf_pay',10,200,p.pay/10000)*10000,save:clampN('pf_save',0,99999,p.save/10000)*10000,paid:clampN('pf_paid',0,99,p.paid==null?15:p.paid),exp:Object.fromEntries(EXP.map(([k])=>{const e=document.getElementById('ex_'+k),v=e?+e.value:NaN;return [k,isNaN(v)?expOf(p)[k]:Math.round(Math.max(0,Math.min(999,v))*10)*1000]})),
   civil:!!(JOBS[S.job]&&JOBS[S.job].civil&&nm&&nm.value.trim()===JOBS[S.job].name),desc:S.job>=0&&JOBS[S.job]&&(nm&&nm.value.trim()===JOBS[S.job].name)?JOBS[S.job].desc:'毎日の仕事に、少しずつ限界を感じてきた。'}}
 const readBonus=()=>{const e=document.getElementById('bonus');const v=e?Math.max(0,Math.min(9999,Math.round(+e.value||0))):Math.round((S.bonus||0)/10000);return v*10000};
 const bonusCalc=(amt,yrs)=>{const ded=yrs<=20?Math.max(800000,400000*yrs):8000000+700000*(yrs-20);
  const taxable=Math.max(0,Math.floor((amt-ded)/2/1000)*1000);
  const it=taxable<=1950000?taxable*.05:taxable<=3300000?taxable*.1-97500:taxable<=6950000?taxable*.2-427500:taxable<=9000000?taxable*.23-636000:taxable<=18000000?taxable*.33-1536000:taxable*.4-2796000;
  const tax=Math.round(it*1.021+taxable*.1);return {ded,tax,net:amt-tax}};
+function afterIns(){if(J().civil){go(Math.max(S.day,10));S.scene='hwcivil';return}S.arr=10+S.rirekiDelay;ev(S.arr,'離職票が届く');go(S.arr);S.scene='hellowork'}
 function addBenefit(name,amt,day,toSave=true){S.extras=S.extras||[];S.extras.push([name,amt,toSave]);if(toSave)S.save+=amt;ev(day,`${name}を受け取る(${man(amt)})`)}
 const noUI=()=>J().civil||J().years<1||S.applyDay==null;
 function welfare(type,base,inc,fee,label){
@@ -530,8 +574,11 @@ function resultHTML(){
   ${r.penalty?`<div class="row dn"><span>不正受給の返還+納付命令</span><b>-${yen(r.penalty)}</b></div>`:''}
   ${S.bonus?`<div class="row"><span>${TK()}(税引き後・推測)</span><b>${yen(S.bonusPaid||0)}</b></div><div class="row"><span style="color:var(--sub)">${J().civil?'公務員は失業手当がないため、退職手当が退職後の生活費の柱になる':'退職金は失業手当(基本手当)の額には影響しない'}</span></div>`:''}
   ${S.welfare?`<div class="row"><span>${S.wLabel}の${S.wInc?(S.welfare==='A型'?'給料':'工賃'):''}${S.wInc?'−':''}利用料(推測)</span><b class="${S.wNet<0?'dn':'up'}">${yen(S.wNet||0)}</b></div>`:''}
+  <div class="row"><span>在職中の手取り(推測)</span><b class="up">+${yen(S.earned||0)}</b></div>
+  <div class="row"><span>生活費(家賃・食費・光熱費・通信費・交際費など)</span><b class="dn">-${yen(S.spentLiv||0)}</b></div>
+  <div class="row"><span>退職後の健康保険・年金(推測)</span><b class="dn">-${yen(S.spentSoc||0)}</b></div>
   <div class="row"><span>入社時の貯金</span><b class="${S.save<0?'dn':''}">${man(S.save)}</b></div>
-  <div class="row"><span>心の余裕</span><b>${Math.max(0,Math.min(100,S.mind))}</b></div>
+  <div class="row"><span>心の余裕(50から始まり、選択で上下)</span><b>${Math.max(0,Math.min(100,S.mind))}</b></div>
  </div>
  <div class="step">あなたのカレンダー</div>
  <div class="tl">${tl.map(([d,t])=>t==='退職日'?`<div class="zero"><em>${fd(d)}</em><span>退職日 ここから退職後</span></div>`:`<div><em>${fd(d)}</em><span>${t}</span></div>`).join('')}</div>
@@ -540,7 +587,7 @@ function resultHTML(){
  ${ctaHTML()}
  <div class="memo"><b>計算の前提(推測を含みます)</b><br>
  失業手当(基本手当)の日額は「月給÷30×60%」で概算(実際は賃金日額の50〜80%で、年齢別の上限・下限あり。令和8年8月に改定)。
- 給付日数は自己都合・65歳未満で勤続1年以上10年未満90日、10年以上20年未満120日、20年以上150日(1年未満は対象外として扱う)。生活費は月18万円、保険・年金は月4万円、住民税は年収×6%、退職金は退職所得控除(勤続20年まで40万円×年数、最低80万円)を引いた残りの半分に所得税・住民税がかかるとして概算し、退職後30日に振り込まれると仮定、障害福祉サービスの利用料は月9,300円(一般1の上限)、A型の給料は月8万円、B型の工賃は月2万円と仮定、傷病手当金は月給の3分の2、職業訓練受講給付金は月10万円×3か月、教育訓練給付金は受講料40万円の50%、住居確保給付金は家賃6万円×3か月、就業促進定着手当は新しい給料が1割下がった想定で概算、有給は登録した残り日数(初期値15日)で、土日以外を有給で休む計算。退職前は給料で生活費をまかなえる前提で、貯金は減らしていません。
+ 給付日数は自己都合・65歳未満で勤続1年以上10年未満90日、10年以上20年未満120日、20年以上150日(1年未満は対象外として扱う)。生活費は登録した毎月の支出、在職中の手取りは月給の約78%、退職後の保険・年金は月4万円(扶養なら0円、国民年金の免除で約2万円減)、住民税は年収×6%、退職金は退職所得控除(勤続20年まで40万円×年数、最低80万円)を引いた残りの半分に所得税・住民税がかかるとして概算し、退職後30日に振り込まれると仮定、障害福祉サービスの利用料は月9,300円(一般1の上限)、A型の給料は月8万円、B型の工賃は月2万円と仮定、傷病手当金は月給の3分の2、職業訓練受講給付金は月10万円×3か月、教育訓練給付金は受講料40万円の50%、住居確保給付金は登録した家賃(上限6万円)×3か月、就業促進定着手当は新しい給料が1割下がった想定で概算、有給は登録した残り日数(初期値15日)で、土日以外を有給で休む計算。在職中は手取りから毎月の支出を引いた残りが貯金に加わる計算。心の余裕は50から始まり、選んだ行動や出来事で上下するゲーム上の数値(0〜100)で、医学的な指標ではありません。
  再就職手当は残り日数が3分の2以上で70%、3分の1以上で60%(日額にも上限あり、ここでは未反映)。<br>
  <b>くわしい手続きと、もらえる金額の調べ方は note の記事で解説しています。</b><a href="${NOTE_URL}" target="_blank" rel="noopener">記事を開く ↗</a></div>`;
 }
@@ -567,7 +614,7 @@ function render(){
   document.getElementById('lwinfo').textContent=w===0?'有給は使わずに退職日まで働く':w<=PAID()?`有給を${w}日使う${PAID()-w?`(残り${PAID()-w}日は消える)`:'(ぴったり使い切る)'}`:`有給${PAID()}日では${w-PAID()}日足りず、欠勤扱いになる`};
   lw.oninput=info;info()}
  document.querySelectorAll('.jb').forEach(b=>b.onclick=()=>{const r=document.getElementById('retire'),j=+b.dataset.job;
-  const prof=j>=0?{...JOBS[j]}:{...J(),civil:false,name:'',desc:'毎日の仕事に、少しずつ限界を感じてきた。'};S=fresh(j,r&&r.value||S.retire,S.sex,0,j,prof);S.listOpen=false;render();if(j<0)document.getElementById('pf_name')?.focus()});
+  const prof=j>=0?{...JOBS[j],exp:J().exp,paid:J().paid}:{...J(),civil:false,name:'',desc:'毎日の仕事に、少しずつ限界を感じてきた。'};S=fresh(j,r&&r.value||S.retire,S.sex,0,j,prof);S.listOpen=false;render();if(j<0)document.getElementById('pf_name')?.focus()});
  const ol=document.getElementById('openlist');
  if(ol)ol.onclick=()=>{readProf();const r=document.getElementById('retire');if(r&&r.value)S.retire=r.value;S.listOpen=!S.listOpen;render()};
  const pfr=document.getElementById('pf_r');
