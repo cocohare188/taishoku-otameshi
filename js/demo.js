@@ -37,7 +37,16 @@
       const node = el('button',label,cls); node.type='button'; node.addEventListener('click',action); return node;
     };
     const focusTitle = () => { const title=root.querySelector('h2'); title.tabIndex=-1; title.focus(); };
-    let step=0, draft={retireYear:'2026',retireMonth:'',age:'',income:''};
+    const blank={retireYear:'2026',retireMonth:'',age:'',income:''};
+    // ゲームから来た人には、登録した内容を先に入れておく。
+    let step=0, draft={...blank}, game=(window.Handoff&&window.Handoff.data)||null, gameKeys=new Set();
+    const inRange=(key,value)=>{try{validate(key,value);return true;}catch(_){return false;}};
+    if(game) {
+      game={...game,usedMonth:game.retireMonth};
+      const from={retireYear:game.retireYear,retireMonth:game.retireMonth,age:game.age,income:game.pay==null?null:game.pay*game.retireMonth};
+      if(!inRange('retireYear',from.retireYear)) from.retireYear=from.retireMonth=from.income=null;
+      for(const [key,value] of Object.entries(from)) if(value!=null&&inRange(key,value)) {draft[key]=String(value);gameKeys.add(key);}
+    }
     const questions = [
       ['📅 退職するのは、いつごろですか？',['retireYear','retireMonth']],
       ['🎂 退職するとき、何歳ですか？',['age']],
@@ -51,6 +60,7 @@
       const form=el('form',null,'panel'); form.noValidate=true; form.autocomplete='off';
       const [title,keys]=questions[step]; form.append(el('h2',title));
       if(step===2) { const help=el('p','税金や保険料が引かれる前の金額です。ボーナスも入れます。退職金は入れません。例：4500000','hint'); help.id='income-help'; form.append(help); }
+      if(keys.some(key=>gameKeys.has(key))) form.append(el('p',step===2?'🎮 ゲームで登録した月給 × '+draft.retireMonth+'か月分を入れてあります。ボーナスがある方は足してください。':'🎮 ゲームで登録した内容を入れてあります。ちがうときは直してください。','notice'));
       const error=el('p','','error'); error.id='input-error'; error.setAttribute('role','alert');
       const fields={};
       for(const key of keys) {
@@ -75,6 +85,9 @@
           const value=/^\d+$/.test(normalized)?Number(normalized):NaN;
           try { validate(key,value); } catch(err) { error.textContent=err.message; fields[key].setAttribute('aria-invalid','true'); fields[key].focus(); return; }
         }
+        // 退職月を直したら、月給から出したお給料の合計も合わせる（自分で書きかえた後は触らない）。
+        if(step===0&&gameKeys.has('income')&&draft.income===String(game.pay*game.usedMonth)) draft.income=String(game.pay*Number(draft.retireMonth));
+        if(step===0&&game) game.usedMonth=Number(draft.retireMonth);
         if(step<2) {step++;renderQuestion();} else {
           const input=Object.fromEntries(Object.entries(draft).map(([key,value])=>[key,Number(value.trim().replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xfee0)).replace(/[,，]/g,''))]));
           renderResults(input,demoEstimate(input));

@@ -11,3 +11,5 @@
 
 退職シミュレーター（ゲーム）。公開URL: https://cocohare188.github.io/taishoku-otameshi/game/
 元ファイルはClaudeプロジェクト「退職ゲーム」で管理（単一HTML＋male.webp・female.webp）。お試し版本体とは別ページで、Googleフォントを読み込む。
+
+`js/handoff.js` は、退職ゲームで登録した内容（退職日・年齢・月給）をURLの `#` 以降から受け取ります。`#` 以降はサーバーに送られず、読んだらすぐURLから消します。
