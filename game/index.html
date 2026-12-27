@@ -435,7 +435,7 @@ function ctaHTML(){
  return `<div class="cta"><h3>${n?`本番で、この${n}つをやらないために`:'次は、あなた自身の数字で'}</h3>
  <p>ゲームの金額は仮の数字です。実際に退職したときの手順と、自分がもらえるお金の調べ方は、作者が47歳で27年勤めた職場を辞めた経験をもとにnoteの記事にまとめています。${extra.length?`<br>今回のルートに関係する「${extra.join('」「')}」も記事で解説しています。`:''}</p>
  <div class="lk"><a href="${TRY_URL}${esc(handoff(false))}" target="_blank" rel="noopener">まずは無料で、自分の数字を見てみる ↗<small>登録した内容(${regText()})を入れた状態で、退職した翌年の住民税と国民年金の目安を計算します(計算アプリのお試し版)</small></a>
- <a class="main" href="${NOTE_URL}" target="_blank" rel="noopener">noteの記事を読む ↗<small>${EDITION==='free'?'このゲームの全編版も、記事の有料部分から遊べます':'退職後のリスクを最小限に抑える退職方法'}</small></a></div></div>`;
+ <a class="main" href="${NOTE_URL}" target="_blank" rel="noopener">noteの記事を読む ↗<small>${EDITION==='free'?'このゲームの全編版も、記事の有料部分から遊べます':'退職する前に、一度、退職してみませんか'}</small></a></div></div>`;
 }
 const tlHTML=()=>`<div class="tl">${[...S.events].sort((a,b)=>a[0]-b[0]).map(([d,t])=>t==='退職日'?`<div class="zero"><em>${fd(d)}</em><span>退職日 ここから退職後</span></div>`:`<div><em>${fd(d)}</em><span>${t}</span></div>`).join('')}</div>`;
 const missHTML=ok=>S.mistakes.length?`<div class="fb"><b>今回のつまずき</b><ul>${S.mistakes.map(m=>`<li>${m}${chap(m)}</li>`).join('')}</ul></div>`:`<div class="fb">${ok}</div>`;
